@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Staff login{% endblock %}
+{% block body %}{% if has_logo %}<div style="text-align:center;margin-top:24px"><span class="logo big"><img src="{{ url_for('logo') }}" alt="IMS Trusted for Success"></span></div>{% endif %}
+<div class="card" style="max-width:380px;margin:24px auto 60px">
+<h2 style="margin-top:0">Staff login</h2>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<label>Email</label><input name="email" type="email" required autofocus style="width:100%;margin-bottom:12px">
+<label>Password</label><input name="password" type="password" required style="width:100%;margin-bottom:16px">
+<button style="width:100%">Log in</button></form>
+<p class="mute">For IMS staff only.</p></div>{% endblock %}

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>{% block title %}UG SimTest results{% endblock %}</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0b0b;--card:#161616;--ink:#f3f3f3;--mute:#a8a8a8;--line:#333;--brand:#FFC20E;--soft:#222;--err:#ff7b6b;--ok:#5fd486}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 Arial,Helvetica,sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:8px 20px;background:var(--card);border-bottom:3px solid var(--brand)}
+header h1{font-size:16px;margin:0;flex:1}header a{color:var(--brand);text-decoration:none}
+main{padding:20px;max-width:1300px;margin:auto}
+a{color:var(--brand)}
+.logo{background:#fff;border-radius:8px;padding:4px 10px;display:inline-flex;align-items:center}.logo img{height:44px;width:auto;display:block}
+.logo.big{padding:10px 18px}.logo.big img{height:150px}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}.tgrid .card{margin:0;padding:14px}
+.tgrid h4{margin:0 0 8px}.tl{width:100%;border-collapse:collapse}.tl td{padding:5px 4px;border-top:1px solid var(--line)}.tl td.r{text-align:right}
+.me{background:var(--soft);font-weight:700}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:16px}
+input,select,textarea,button{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+button,a.btn{cursor:pointer;background:var(--brand);color:#111;font-weight:700;border:1px solid var(--brand);border-radius:6px;padding:8px 14px;text-decoration:none;display:inline-block}
+button.ghost,a.btn.ghost{background:none;color:var(--brand)}button.danger{background:none;color:var(--err);border-color:var(--err)}
+label{display:block;font-size:12px;color:var(--mute);margin-bottom:3px}
+.flash{padding:9px 12px;border-radius:6px;margin-bottom:12px}.flash.err{background:#3b2223;color:var(--err)}.flash.ok{background:#1e3a2a;color:var(--ok)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.mute{color:var(--mute);font-size:12px}
+.tablewrap{overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+table.list{border-collapse:collapse;width:100%;min-width:820px}
+table.list th,table.list td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+table.list th{background:var(--soft);color:var(--mute);font-weight:600;position:sticky;top:0}
+table.list .r{text-align:right}table.list a{color:var(--brand);text-decoration:none}
+table.plain{border-collapse:collapse;width:100%}table.plain td,table.plain th{padding:8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+.stat{background:var(--soft);border-radius:8px;padding:12px 14px}.stat b{display:block;font-size:26px;font-weight:600}
+.bar{height:8px;background:var(--soft);border-radius:4px}.bar i{display:block;height:8px;background:var(--brand);border-radius:4px}
+.sec{margin-bottom:14px}.sec .top{display:flex;justify-content:space-between;margin-bottom:4px}
+.avatar{width:46px;height:46px;border-radius:50%;background:var(--soft);color:var(--brand);display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+.hrow{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.chip{font-size:12px;padding:4px 10px;border-radius:8px;background:var(--soft);color:var(--ink)}
+.chip.ok{background:#1e3a2a;color:#5fd486}.chip.brand{background:#3a2f00;color:#ffd24d}
+.hero{display:flex;align-items:center;gap:20px;flex-wrap:wrap;margin:14px 0}.hero .stats{flex:1;min-width:230px;margin:0}
+.ring text{fill:var(--ink)}.ring .sub{fill:var(--mute);font-size:11px}
+.bar i.good{background:#1D9E75}.bar i.mid{background:#BA7517}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--mute);margin:-4px 0 14px}.legend b{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.podium{display:flex;align-items:flex-end;justify-content:center;gap:10px;margin:8px 0 18px}
+.pod{flex:1;max-width:190px;text-align:center}.pod .av{width:46px;height:46px;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;font-weight:700}
+.pod .nm{font-weight:700;font-size:13px}.pod .blk{margin-top:8px;border-radius:8px 8px 0 0;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700}
+.p1 .av,.p1 .blk{background:#FAC775;color:#412402}.p2 .av,.p2 .blk{background:#D3D1C7;color:#2C2C2A}.p3 .av,.p3 .blk{background:#F5C4B3;color:#4A1B0C}
+.p1 .av{width:56px;height:56px;font-size:16px}.p1 .blk{height:96px}.p2 .blk{height:64px}.p3 .blk{height:46px}.crown{font-size:20px;line-height:1;color:#BA7517}
+.chipc{background:var(--soft);padding:2px 8px;border-radius:8px;font-size:12px}
+.hl{background:var(--soft);color:var(--brand);font-weight:700}
+.pager{display:flex;gap:12px;align-items:center;margin-top:12px}
+.tabs{display:flex;gap:6px;margin-bottom:16px;border-bottom:1px solid var(--line)}
+.tabs a{padding:9px 20px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;margin-bottom:-1px;text-decoration:none;color:var(--mute);font-weight:600}
+.tabs a.on{background:var(--card);color:var(--brand);border-color:var(--line)}
+</style></head><body>
+<header><a class="logo" href="{{ url_for('home') }}">{% if has_logo %}<img src="{{ url_for('logo') }}" alt="IMS">{% else %}<b style="color:#111;font-size:18px">IMS</b>{% endif %}</a><h1>UG SimTest results</h1>
+{% if u is defined and u %}<span class="mute">{{ u.email }}</span><a href="{{ url_for('centre') }}">Students</a><a href="{{ url_for('toppers') }}">Toppers</a>
+{% if u.is_admin %}<a href="{{ url_for('admin_users') }}">Users</a><a href="{{ url_for('admin_data') }}">Data</a>{% endif %}{% endif %}
+{% if u is defined and u %}<form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="ghost">Log out</button></form>{% endif %}</header>
+<main>{% for c, m in get_flashed_messages(with_categories=true) %}<div class="flash {{ c }}">{{ m }}</div>{% endfor %}
+{% if show_tabs is defined and show_tabs and exams %}<nav class="tabs">{% for e in exams %}<a class="{{ 'on' if e == exam }}" href="{{ url_for(request.endpoint, exam=e) }}">{{ e }}</a>{% endfor %}</nav>{% endif %}
+{% block body %}{% endblock %}</main>
+<script>
+document.addEventListener("click",function(e){var b=e.target.closest("[data-copy]");if(!b)return;
+var t=document.getElementById(b.getAttribute("data-copy"));if(!t)return;
+var head=t.getAttribute("data-head"),rs=Array.prototype.slice.call(t.rows);if(head){rs=rs.filter(function(r){return r.parentNode.tagName!=="THEAD"})}var text=(head?head+"\n":"")+rs.map(function(r){return Array.prototype.map.call(r.cells,function(c){var v=c.getAttribute("data-v");return v!==null?v:c.innerText.trim()}).join("\t")}).join("\n");
+function done(ok){var o=b.textContent;b.textContent=ok?"Copied!":"Copy failed";setTimeout(function(){b.textContent=o},1500)}
+function fb(){var ta=document.createElement("textarea");ta.value=text;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();var ok=false;try{ok=document.execCommand("copy")}catch(x){}document.body.removeChild(ta);done(ok)}
+if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){done(true)},fb)}else{fb()}});
+</script></body></html>

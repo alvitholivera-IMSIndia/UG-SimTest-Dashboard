@@ -1,0 +1,80 @@
+{% extends "base.html" %}{% block title %}{{ person.name }}{% endblock %}
+{% macro attc(a, t) %}{% if a is none %}–{% else %}{{ a|n }}{% if t %} / {{ t|n }}{% endif %}{% endif %}{% endmacro %}
+{% block body %}
+<style>
+.top{display:grid;grid-template-columns:1.4fr repeat(4,1fr);gap:12px;margin-bottom:16px}.top .card{margin:0;padding:14px 16px}
+.top .val{font-size:28px;font-weight:700;line-height:1.3}.top .unit{font-size:14px;font-weight:400;color:var(--mute)}
+.top select{width:100%}
+@media(max-width:900px){.top{grid-template-columns:1fr 1fr}}
+.st{border-collapse:separate;border-spacing:0;table-layout:fixed;width:100%;min-width:900px}
+.st th,.st td{box-sizing:border-box;padding:12px 10px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:middle}
+.st thead th{background:var(--soft);color:var(--mute);font-weight:600;font-size:12px}
+.st thead tr:first-child th{color:var(--ink);font-size:13px}
+.st .b{border-left:1px solid var(--line)}.st .r{text-align:right}.st .c{text-align:center}.st .l{text-align:left}.st .m{color:var(--mute)}
+.st tbody tr:last-child>*{border-bottom:0}
+.st tfoot th,.st tfoot td{background:var(--soft);border-top:1px solid var(--line);border-bottom:0}
+.st b.g{color:#4fd6a4}
+</style>
+{% if staff %}<p><a href="javascript:history.back()">&larr; Back to the list</a></p>{% endif %}
+<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px">
+<div class="avatar" style="width:52px;height:52px">{{ person.name|initials }}</div>
+<div><h2 style="margin:0">{{ person.name }}</h2>
+<div class="mute">{{ person.imspin }} · {{ exam }}{% if person.variant %} · {{ person.variant }}{% endif %} · Centre: {{ person.center }}</div></div>
+<div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+<a class="btn" href="{{ url_for('centre_student_csv', pin=person.imspin, test=sel, exam=exam) }}">Download as CSV</a>
+<button type="button" class="ghost" data-copy="st">Copy as table</button>
+<a class="btn ghost" href="{{ url_for('centre_student', pin=person.imspin, exam=exam) }}">Reset</a>
+</div></div>
+
+<div class="top">
+<form method="get" class="card"><input type="hidden" name="exam" value="{{ exam }}"><label for="sim">SimTest</label>
+<select id="sim" name="test" onchange="this.form.submit()">
+<option value="all" {{ 'selected' if sel == 'all' }}>All SimTests</option>
+<option value="last5" {{ 'selected' if sel == 'last5' }}>Last 5 SimTests</option>
+{% for t in all_tests %}<option value="{{ t }}" {{ 'selected' if sel == t }}>{{ t }}</option>{% endfor %}
+</select></form>
+<div class="card"><div class="mute">SimTests conducted</div><div class="val">{{ cards.conducted }}</div><div class="mute">till date</div></div>
+<div class="card"><div class="mute">SimTests attempted</div><div class="val">{{ cards.attempted }}</div><div class="mute">of {{ cards.conducted }} conducted</div></div>
+<div class="card"><div class="mute">Overall avg</div><div class="val">{{ cards.avg|n }}{% if cards.total %}<span class="unit"> / {{ cards.total|n }}</span>{% endif %}</div><div class="mute">across attempted</div></div>
+<div class="card"><div class="mute">Last 5 SimTests avg</div><div class="val">{{ cards.last5|n }}{% if cards.total %}<span class="unit"> / {{ cards.total|n }}</span>{% endif %}</div><div class="mute">last 5 attempted</div></div>
+</div>
+
+<div class="card">
+<div style="font-weight:700;font-size:16px;margin-bottom:12px">SimTest-wise performance · {{ exam }}</div>
+<div class="tablewrap"><table class="st" id="st" data-head="{{ flat_head }}">
+<colgroup>{% for w in widths %}<col style="width:{{ w }}">{% endfor %}</colgroup>
+<thead>
+{% if has_att %}
+<tr><th scope="col" rowspan="2" class="l">SimTest</th><th scope="col" rowspan="2" class="b r">AIR</th><th scope="col" colspan="2" class="b c">Overall</th>{% for h in heads %}<th scope="col" colspan="2" class="b c">{{ h.short }}</th>{% endfor %}</tr>
+<tr><th scope="col" class="b r">Attempted</th><th scope="col" class="b r">Score</th>{% for h in heads %}<th scope="col" class="b r">Attempted</th><th scope="col" class="b r">Score</th>{% endfor %}</tr>
+{% else %}
+<tr><th scope="col" class="l">SimTest</th><th scope="col" class="b r">AIR</th><th scope="col" class="b r">Overall Score</th>{% for h in heads %}<th scope="col" class="b r">{{ h.short }}</th>{% endfor %}</tr>
+{% endif %}
+</thead>
+<tbody>
+{% for x in lines %}{% if x.done %}<tr>
+<th scope="row" class="l" data-v="{{ x.test }}">{{ x.test }}</th>
+<td class="b r" data-v="{{ x.air if x.air is not none }}"><b>{{ x.air|n }}</b></td>
+{% if has_att %}<td class="b r m" data-v="{{ x.overall_att|n if x.overall_att is not none }}">{{ attc(x.overall_att, x.total) }}</td>{% endif %}
+<td class="b r" data-v="{{ x.overall|n if x.overall is not none }}"><b>{{ x.overall|n }}</b>{% if not has_att and x.total %} <span class="m">/ {{ x.total|n }}</span>{% endif %}</td>
+{% for s in x.secs %}{% if has_att %}<td class="b r m" data-v="{{ s.att|n if s.att is not none }}">{{ attc(s.att, s.tot) }}</td>{% endif %}
+<td class="b r" data-v="{{ s.got|n if s.got is not none }}"><b class="{{ 'g' if s.good }}">{{ s.got|n }}</b></td>
+{% endfor %}</tr>
+{% else %}<tr>
+<th scope="row" class="l" data-v="{{ x.test }}"><div>{{ x.test }}</div><div class="mute" style="font-weight:400;font-size:11px">Not attempted</div></th>
+{% for _ in range(ncols - 1) %}<td class="b r m" data-v="">–</td>{% endfor %}
+</tr>
+{% endif %}{% endfor %}
+</tbody>
+{% if avg %}<tfoot><tr>
+<th scope="row" class="l" data-v="Average (attempted)">Average (attempted)</th>
+<td class="b r" data-v="">–</td>
+{% if has_att %}<td class="b r m" data-v="{{ avg.overall_att|n if avg.overall_att is not none }}">{{ attc(avg.overall_att, cards.total) }}</td>{% endif %}
+<td class="b r" data-v="{{ avg.overall|n if avg.overall is not none }}"><b>{{ avg.overall|n }}</b></td>
+{% for s in avg.secs %}{% if has_att %}<td class="b r m" data-v="{{ s.att|n if s.att is not none }}">{{ attc(s.att, none) }}</td>{% endif %}
+<td class="b r" data-v="{{ s.got|n if s.got is not none }}"><b>{{ s.got|n }}</b></td>
+{% endfor %}</tr></tfoot>{% endif %}
+</table></div>
+<div class="mute" style="margin-top:10px">{% if has_att %}Attempted = questions attempted · {% endif %}Score = marks{% if has_totals %} · <b style="color:#4fd6a4">green</b> = {{ good_pct }}% or more of that section’s marks{% endif %}.</div>
+</div>
+{% endblock %}

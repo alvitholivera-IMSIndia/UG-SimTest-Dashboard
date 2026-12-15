@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Data{% endblock %}
+{% block body %}
+<div class="card"><h3 style="margin-top:0">Results data</h3>
+<p>{{ students }} students. Last updated: <b>{{ updated }}</b> ({{ source }}).</p>
+<p class="mute">Each exam is read from its own tab: {% for label, tab in exam_sheets %}<b>{{ label }}</b> ← tab “{{ tab }}”{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+{% if summary %}<table class="plain" style="max-width:640px"><tr><th>Exam</th><th>Test</th><th>Results</th><th>Centres</th></tr>{% for e, t, n, c in summary %}<tr><td>{{ e }}</td><td>{{ t }}</td><td>{{ n }}</td><td>{{ c }}</td></tr>{% endfor %}</table><br>{% endif %}
+{% if gsheet %}<form method="post" action="{{ url_for('admin_sync') }}"><input type="hidden" name="csrf" value="{{ csrf() }}"><button>Sync now from Google Sheet</button></form>
+{% else %}<p class="mute">Google Sheet sync is off (set RESULTS_GSHEET_ID and GOOGLE_SERVICE_ACCOUNT_JSON to enable).</p>{% endif %}
+<form method="post" action="{{ url_for('admin_upload') }}" enctype="multipart/form-data" class="row" style="margin-top:16px"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<div><label>Or upload the workbook (.xlsx with the tabs above). This replaces all current results.</label><input type="file" name="file" accept=".xlsx,.xlsm" required></div><button class="ghost">Upload &amp; refresh</button></form></div>
+{% endblock %}
