@@ -1,17 +1,8 @@
+import json
+
 from flask_sqlalchemy import SQLAlchemy
 
 db = SQLAlchemy()
-
-# key, full label, short label. Each section has a score (<key>), an optional maximum (<key>_total)
-# and an optional questions-attempted count (<key>_att).
-SECTIONS = [
-    ("va", "Verbal Ability", "VA"),
-    ("dilr", "Data Interpretation & Logical Reasoning", "DILR"),
-    ("qa", "Quantitative Ability", "QA"),
-    ("gk", "General Knowledge", "GK"),
-    ("la", "LA", "LA"),
-]
-
 
 class User(db.Model):
     """Centre heads and admins."""
@@ -52,11 +43,16 @@ class Result(db.Model):
     total_score = db.Column(db.Float)
     overall = db.Column(db.Float)
     overall_att = db.Column(db.Float)                    # overall questions attempted (optional)
-    va = db.Column(db.Float); va_total = db.Column(db.Float); va_att = db.Column(db.Float)
-    dilr = db.Column(db.Float); dilr_total = db.Column(db.Float); dilr_att = db.Column(db.Float)
-    qa = db.Column(db.Float); qa_total = db.Column(db.Float); qa_att = db.Column(db.Float)
-    gk = db.Column(db.Float); gk_total = db.Column(db.Float); gk_att = db.Column(db.Float)
-    la = db.Column(db.Float); la_total = db.Column(db.Float); la_att = db.Column(db.Float)
+    secs = db.Column(db.Text, default="")                # section values as JSON: {"VA": {"att": 12, "score": 40}, ...}
+
+    def sec(self, key, field="score"):
+        """One value of one section, e.g. r.sec('qa(sa)') or r.sec('qa(sa)', 'att')."""
+        if not hasattr(self, "_secs_cache"):
+            try:
+                self._secs_cache = json.loads(self.secs or "{}")
+            except ValueError:
+                self._secs_cache = {}
+        return (self._secs_cache.get(key) or {}).get(field)
 
 
 class Meta(db.Model):
