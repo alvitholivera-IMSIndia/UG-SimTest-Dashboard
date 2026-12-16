@@ -2,6 +2,7 @@ import base64
 import csv
 import importlib.util
 import io
+import json
 import os
 import re
 import secrets
@@ -19,15 +20,10 @@ try:
     from logo_data import LOGO_B64          # optional: the site still works if this file is missing
 except Exception:
     LOGO_B64 = ""
-from models import LoginAttempt, Meta, Result, SECTIONS, User, db
+from models import LoginAttempt, Meta, Result, User, db
 
 PAGE_SIZE = 100
 FAIL_LIMIT, FAIL_WINDOW = 10, timedelta(minutes=15)
-GOOD_PCT = 80            # section bar turns green at or above this percentage
-SHORT = {k: short for k, _, short in SECTIONS}
-LABEL = {k: label for k, label, _ in SECTIONS}
-
-
 def test_key(name):
     """Orders tests by year (if any), then by their last number: SimIPMAT Indore 2 comes before SimIPMAT Indore 10."""
     y = re.search(r"\((\d{4})\)", name or "")
@@ -73,6 +69,13 @@ def create_app():
     def _init():
         if not state["ready"]:
             db.create_all()
+            try:                                  # a database made by an earlier version: add the column that holds the sections
+                if "secs" not in {c["name"] for c in inspect(db.engine).get_columns("results")}:
+                    db.session.execute(text("ALTER TABLE results ADD COLUMN secs TEXT"))
+                    db.session.commit()
+            except Exception as e:
+                db.session.rollback()
+                app.logger.warning("Column migration skipped: %s", e)
             try:
                 ensure_admin()
             except Exception as e:
@@ -172,13 +175,13 @@ def create_app():
         return q.filter(Result.exam == cur_exam())
 
     def exam_layout(exam):
-        """Sections that really have data in this exam, and whether the sheet carries 'questions attempted'."""
-        keys = [k for k, _, _ in SECTIONS]
-        cols = [func.count(getattr(Result, k)) for k in keys] + [func.count(Result.overall_att)] \
-               + [func.count(getattr(Result, k + "_att")) for k in keys]
-        n = db.session.query(*cols).filter(Result.exam == exam).one()
-        heads = [dict(key=k, short=SHORT[k], label=LABEL[k]) for i, k in enumerate(keys) if n[i] > 0]
-        return heads, any(v > 0 for v in n[len(keys):])
+        """(sections, has overall attempted, has total score) as found in the headers of this exam's tab."""
+        m = db.session.get(Meta, "layout:" + exam)
+        try:
+            lay = json.loads(m.value) if m else {}
+        except ValueError:
+            lay = {}
+        return lay.get("sections", []), bool(lay.get("overall_att")), bool(lay.get("total", True))
 
     def scoped(u):
         q = Result.query
@@ -188,9 +191,10 @@ def create_app():
         return q.filter(func.lower(Result.center).in_(names)) if names else q.filter(false())     # no centres = no rows
 
     def student_table(rows):
-        """Everything the student page and its CSV need: cards, the dropdown, one line per test and the average line."""
+        """Everything the student page and its CSV need: cards, the dropdown, one line per test and the average line.
+        The columns follow the sheet: Overall (Questions Attempted, Total Score, Overall Marks), then each section."""
         exam = cur_exam()
-        heads, has_att = exam_layout(exam)
+        heads, o_att, has_total = exam_layout(exam)
         mine = {r.test_name: r for r in rows}
         all_tests = sorted({t for (t,) in db.session.query(Result.test_name).filter(Result.exam == exam).distinct() if t},
                            key=test_key)                                    # oldest first
@@ -208,38 +212,35 @@ def create_app():
             if r is None:
                 lines.append(dict(test=t, done=False))
                 continue
-            secs = []
-            for h in heads:
-                tot, got = getattr(r, h["key"] + "_total"), getattr(r, h["key"])
-                secs.append(dict(att=getattr(r, h["key"] + "_att"), got=got, tot=tot,
-                                 good=bool(tot) and got is not None and got / tot * 100 >= GOOD_PCT))
-            lines.append(dict(test=t, done=True, air=r.air_rank, overall=r.overall, overall_att=r.overall_att,
-                              total=r.total_score, secs=secs))
+            lines.append(dict(test=t, done=True, air=r.air_rank, overall=r.overall, overall_att=r.overall_att, total=r.total_score,
+                              secs={h["key"]: dict(att=r.sec(h["key"], "att"), score=r.sec(h["key"], "score")) for h in heads}))
         shown = [x for x in lines if x["done"]]
         avg = None
         if len(shown) > 1:
             avg = dict(overall=mean(x["overall"] for x in shown), overall_att=mean(x["overall_att"] for x in shown),
-                       secs=[dict(att=mean(x["secs"][i]["att"] for x in shown), got=mean(x["secs"][i]["got"] for x in shown))
-                             for i in range(len(heads))])
+                       total=mean(x["total"] for x in shown),
+                       secs={h["key"]: dict(att=mean(x["secs"][h["key"]]["att"] for x in shown),
+                                            score=mean(x["secs"][h["key"]]["score"] for x in shown)) for h in heads})
         maxima = {r.total_score for r in rows if r.total_score}
         cards = dict(conducted=len(all_tests), attempted=len(done),
                      avg=mean(mine[t].overall for t in done), last5=mean(mine[t].overall for t in done[-5:]),
                      total=next(iter(maxima)) if len(maxima) == 1 else None)
-        has_totals = any(sc["tot"] for x in lines if x["done"] for sc in x["secs"])
-        group = (2 if has_att else 1) * (1 + len(heads))                    # columns after SimTest and AIR
-        widths = ["18%", "7%"] + [f"{75 / group:.2f}%"] * group
-        flat = ["SimTest", "AIR"] + (["Overall Questions Attempted"] if has_att else []) + ["Overall Score"]
+        groups = [dict(name="Overall", cols=([dict(kind="oatt", label="Questions Attempted", flat="Overall Questions Attempted")] if o_att else [])
+                       + ([dict(kind="total", label="Total Score", flat="Total Score")] if has_total else [])
+                       + [dict(kind="overall", label="Overall Marks", flat="Overall Marks")])]
         for h in heads:
-            flat += ([h["short"] + " Questions Attempted"] if has_att else []) + [h["short"] + (" Marks" if has_att else " Score")]
-        return dict(sel=sel, all_tests=all_tests, lines=lines, avg=avg, cards=cards, heads=heads, has_att=has_att,
-                    widths=widths, ncols=2 + group, flat_head=flat, has_totals=has_totals)
+            groups.append(dict(name=h["label"], cols=([dict(kind="att", key=h["key"], label="Questions Attempted", flat=h["label"] + " Questions Attempted")] if h["att"] else [])
+                               + [dict(kind="score", key=h["key"], label="Score", flat=h["label"] + " Score")]))
+        n = sum(len(g["cols"]) for g in groups)
+        widths = ["15%", "6%"] + [f"{79 / n:.2f}%"] * n
+        flat = ["SimTest", "AIR"] + [c["flat"] for g in groups for c in g["cols"]]
+        return dict(sel=sel, all_tests=all_tests, lines=lines, avg=avg, cards=cards, groups=groups,
+                    widths=widths, ncols=2 + n, flat_head=flat)
 
     def result_page(rows, staff):
         person = max(rows, key=lambda r: (test_key(r.test_name), r.id))          # latest row carries the current centre / variant
         data = student_table(rows)
-        data["flat_head"] = "\t".join(data["flat_head"])
-        return render_template("result.html", staff=staff, person=person, good_pct=GOOD_PCT,
-                               u=current_user() if staff else None, **data)
+        return render_template("result.html", staff=staff, person=person, u=current_user() if staff else None, **data)
 
     @app.route("/logo.jpg")
     def logo():
@@ -309,7 +310,7 @@ def create_app():
 
     def centre_ctx(u, paged=True):
         base = in_exam(scoped(u))
-        heads, _ = exam_layout(cur_exam())
+        heads = exam_layout(cur_exam())[0]
         tests = sorted({t for (t,) in base.with_entities(Result.test_name).distinct() if t},
                        key=test_key, reverse=True)
         test = request.args.get("test") if request.args.get("test") in tests else (tests[0] if tests else "")   # default: newest
@@ -350,11 +351,11 @@ def create_app():
         ctx = centre_ctx(u, paged=False)
         buf = io.StringIO()
         w = csv.writer(buf)
-        head = ["Test", "Service Center Name", "Centre rank", "AIR", "Name", "IMS PIN", "Variant", "Overall marks"]
-        w.writerow(head + [h["short"] for h in ctx["heads"]])
+        head = ["Test", "Service Center Name", "Centre rank", "AIR", "Name", "IMS PIN", "Variant", "Overall Score"]
+        w.writerow(head + [h["label"] + " Score" for h in ctx["heads"]])
         for r in ctx["rows"]:
             w.writerow([_safe(r.test_name), _safe(r.center), r.center_rank, r.air_rank, _safe(r.name), r.imspin,
-                        _safe(r.variant), r.overall] + [getattr(r, h["key"]) for h in ctx["heads"]])
+                        _safe(r.variant), r.overall] + [r.sec(h["key"]) for h in ctx["heads"]])
         return Response("\ufeff" + buf.getvalue(), mimetype="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f"attachment; filename=simtest-{cur_exam().replace(" ", "-")}-{date.today():%Y-%m-%d}.csv"})
 
@@ -378,22 +379,21 @@ def create_app():
         d = student_table(rows)
         buf = io.StringIO()
         w = csv.writer(buf)
-        hs, att = d["heads"], d["has_att"]
+        cols = [c for g in d["groups"] for c in g["cols"]]
+
+        def val(x, c):
+            k = c["kind"]
+            return {"oatt": x.get("overall_att"), "total": x.get("total"), "overall": x.get("overall")}.get(k) if k in ("oatt", "total", "overall") \
+                else x["secs"][c["key"]]["att" if k == "att" else "score"]
         w.writerow(d["flat_head"])
         for x in d["lines"]:
             if not x["done"]:
                 w.writerow([_safe(x["test"]), "Not attempted"])
                 continue
-            line = [_safe(x["test"]), x["air"]] + ([_n(x["overall_att"])] if att else []) + [_n(x["overall"])]
-            for sc in x["secs"]:
-                line += ([_n(sc["att"])] if att else []) + [_n(sc["got"])]
-            w.writerow(line)
+            w.writerow([_safe(x["test"]), x["air"]] + [_n(val(x, c)) for c in cols])
         if d["avg"]:
             r2 = lambda v: None if v is None else round(v, 2)
-            line = ["Average (attempted)", ""] + ([r2(d["avg"]["overall_att"])] if att else []) + [r2(d["avg"]["overall"])]
-            for sc in d["avg"]["secs"]:
-                line += ([r2(sc["att"])] if att else []) + [r2(sc["got"])]
-            w.writerow(line)
+            w.writerow(["Average (attempted)", ""] + [r2(val(d["avg"], c)) for c in cols])
         person = max(rows, key=lambda r: (test_key(r.test_name), r.id))
         fname = re.sub(r"[^A-Za-z0-9_-]+", "-", person.imspin or "student")
         return Response("\ufeff" + buf.getvalue(), mimetype="text/csv; charset=utf-8",
