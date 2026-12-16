@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 import openpyxl
 
-from models import Meta, Result, SECTIONS, db
+from models import Meta, Result, db
 
 
 def _exam_sheets():
@@ -27,18 +27,13 @@ def _exam_sheets():
 EXAM_SHEETS = _exam_sheets()
 EXAMS = [e for e, _ in EXAM_SHEETS]
 
-# How each section can be written in a header ("VA Score", "Verbal Ability Marks", "QA Questions Attempted" ...).
-SECTION_TOKENS = {"va": ("va", "verbal ability", "verbal"),
-                  "dilr": ("dilr", "di lr", "di & lr", "data interpretation"),
-                  "qa": ("qa", "quant", "quantitative", "quantitative ability"),
-                  "gk": ("gk", "general knowledge"),
-                  "la": ("la",)}
 NOTES = []        # what the last import had to guess; shown to the admin after an upload
+NOT_SECTIONS = {"total", "overall", "air", "center", "centre"}
 
 
-def _is(h, key):
-    """True if header text h belongs to section `key` (whole words only, so 'va' is not found in 'variant')."""
-    return any(re.search(r"(?<![a-z0-9])" + re.escape(t) + r"(?![a-z0-9])", h) for t in SECTION_TOKENS[key])
+def _label_key(label):
+    """'QA (MCQ)' and 'QA(MCQ)' are the same section."""
+    return re.sub(r"\s+", "", label.lower())
 
 
 def _norm(v):
@@ -87,7 +82,7 @@ def parse(rows, exam):
         "variant": col(lambda h: h == "variant"),
         "total_score": col(lambda h: h == "total score"),
         "overall": col(lambda h: h in ("overall marks", "overall score", "overall")),
-        "overall_att": col(lambda h: "overall" in h and "attempt" in h),
+        "overall_att": col(lambda h: h.startswith("overall") and "attempt" in h),
         "test_name": col(lambda h: h in ("simtest name", "sim test name", "test name", "simtest", "sim test")),
         "center": col(lambda h: h.startswith("service center") or h.startswith("service centre")
                       or h in ("center name", "centre name", "center", "centre")),
@@ -97,14 +92,22 @@ def parse(rows, exam):
     if c["center"] is None and c["branch"] is not None:        # no separate centre column: the Branch column is the centre
         c["center"] = c["branch"]
         NOTES.append(f"[{exam}] No 'Service Center Name' column found, so the Branch column is used as the centre.")
-    for key, label, _ in SECTIONS:
-        c[key + "_att"] = col(lambda h, k=key: _is(h, k) and "attempt" in h)
-        c[key + "_total"] = col(lambda h, k=key: _is(h, k) and ("total" in h or "max" in h) and "attempt" not in h and "marks" not in h)
-        c[key] = col(lambda h, k=key: _is(h, k) and "attempt" not in h and "total" not in h and "max" not in h)
-        if c[key] is None:                    # some sheets call the obtained marks "<section> Total Marks"
-            c[key] = col(lambda h, k=key: _is(h, k) and "attempt" not in h and "total marks" in h)
-            if c[key] is not None:
-                NOTES.append(f"[{exam}] Read '{rows[hdr][c[key]]}' as the marks obtained in {label}.")
+    # Sections come straight from the headers:  "<name> Questions Attempted"  and  "<name> Score"  (or just "<name>").
+    raw = [_txt(h) for h in rows[hdr]]
+    sections = {}                                           # key -> {"label", "att", "score"}  (column indexes)
+    for i, t in enumerate(raw):
+        m = re.match(r"^(.*?)\s*questions?\s*attempted$", t, re.I)
+        if m and m.group(1).strip() and _label_key(m.group(1)) not in NOT_SECTIONS:
+            sections.setdefault(_label_key(m.group(1)), {"label": m.group(1).strip(), "att": None, "score": None})["att"] = i
+    for key, sec in sections.items():                       # the score column of each section
+        sec["score"] = next((i for i, t in enumerate(raw) if i != sec["att"] and _label_key(t) in
+                             (key, key + "score", key + "marks", key + "marksobtained", key + "marksobatined")), None)
+    for i, t in enumerate(raw):                             # sections that only have a score column
+        m = re.match(r"^(.*?)\s+(score|marks)$", t, re.I)
+        if m and _label_key(m.group(1)) not in NOT_SECTIONS and _label_key(m.group(1)) not in sections \
+                and not any(s_["score"] == i for s_ in sections.values()):
+            sections[_label_key(m.group(1))] = {"label": m.group(1).strip(), "att": None, "score": i}
+    sections = {k: v for k, v in sections.items() if v["score"] is not None or v["att"] is not None}
     missing = [k for k in ("imspin", "center", "overall") if c[k] is None]
     if c["test_id"] is None and c["test_name"] is None:
         missing.append("testId or SimTest Name")
@@ -138,11 +141,21 @@ def parse(rows, exam):
                "total_score": _num(r[c["total_score"]]) if c["total_score"] is not None else None,
                "overall": _num(r[c["overall"]]),
                "overall_att": _num(r[c["overall_att"]]) if c["overall_att"] is not None else None}
-        for key, _, _ in SECTIONS:
-            for suffix in ("", "_total", "_att"):
-                rec[key + suffix] = _num(r[c[key + suffix]]) if c[key + suffix] is not None else None
+        rec["secs"] = {key: {"att": _num(r[sec["att"]]) if sec["att"] is not None else None,
+                             "score": _num(r[sec["score"]]) if sec["score"] is not None else None}
+                       for key, sec in sections.items()}
         out[(pin, tid)] = rec
     recs = list(out.values())
+
+    used = {k for k in sections for rec in recs if any(v is not None for v in rec["secs"][k].values())}
+    keep = [k for k in sections if k in used]
+    dropped = [sections[k]["label"] for k in sections if k not in used]
+    layout = {"sections": [{"key": k, "label": sections[k]["label"], "att": any(rec["secs"][k]["att"] is not None for rec in recs)} for k in keep],
+              "overall_att": any(x["overall_att"] is not None for x in recs), "total": any(x["total_score"] is not None for x in recs)}
+    for rec in recs:
+        rec["secs"] = json.dumps({k: rec["secs"][k] for k in keep})
+    NOTES.append(f"[{exam}] Sections shown: " + (", ".join(sections[k]["label"] for k in keep) or "none found") + "."
+                 + (f" Empty and hidden: {', '.join(dropped)}." if dropped else ""))
 
     # AIR / centre rank are only calculated here when the sheet has none at all for that test (or centre).
     by_test = {}
@@ -173,10 +186,7 @@ def parse(rows, exam):
         NOTES.append(f"[{exam}] {no_name} row(s) have no Name; the IMS PIN is shown instead.")
     if na_variant:
         NOTES.append(f"[{exam}] {na_variant} row(s) have #N/A as Variant; the variant is left blank.")
-    lacking = [lbl for key, lbl, _ in SECTIONS if c[key] is not None and c[key + "_att"] is None]
-    if c["overall_att"] is None and lacking:
-        NOTES.append(f"[{exam}] No 'Questions Attempted' columns found, so the table shows scores only.")
-    return recs, skipped
+    return recs, skipped, layout
 
 
 def rows_from_xlsx(fileobj):
@@ -228,16 +238,18 @@ def rows_from_gsheet():
 
 def store(sheets, source):
     NOTES.clear()
-    recs, skipped = [], 0
+    recs, skipped, layouts = [], 0, {}
     for exam, rows in sheets.items():
-        r, s = parse(rows, exam)
+        r, s, lay = parse(rows, exam)
         recs += r
         skipped += s
+        layouts["layout:" + exam] = json.dumps(lay)
     Result.query.delete()
+    Meta.query.filter(Meta.key.like("layout:%")).delete(synchronize_session=False)
     for i in range(0, len(recs), 500):
         db.session.bulk_insert_mappings(Result, recs[i:i + 500])
     stamp = datetime.now(timezone.utc).strftime("%d %b %Y %H:%M UTC")
-    for k, v in (("last_updated", stamp), ("last_source", source)):
+    for k, v in (("last_updated", stamp), ("last_source", source), *layouts.items()):
         m = db.session.get(Meta, k) or Meta(key=k)
         m.value = v
         db.session.add(m)
