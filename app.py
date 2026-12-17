@@ -318,9 +318,14 @@ def create_app():
         tq = request.args.get("tq", "").strip()                                                         # search in the test names
         if tq:
             tests = [t for t in tests if tq.lower() in t.lower()]
-        test = request.args.get("test") if request.args.get("test") in tests else (tests[0] if tests else "")   # default: newest match
-        tests = list(reversed(tests))                                                                  # dropdown: oldest first
-        q = base.filter(Result.test_name == test)
+        want = request.args.get("test")
+        if want == "all" and tests:                              # "All SimTests": every test (or every test matching the search)
+            test = "all"
+        else:
+            test = want if want in tests else (tests[0] if tests else "")                        # default: newest match
+        shown_tests = tests                                                                      # tests the search leaves
+        tests = list(reversed(tests))                                                          # dropdown: oldest first
+        q = base.filter(Result.test_name.in_(shown_tests)) if test == "all" else base.filter(Result.test_name == test)
         variants = sorted({v for (v,) in q.with_entities(Result.variant).distinct() if v})
         centers = sorted({c for (c,) in q.with_entities(Result.center).distinct() if c})
         variant = request.args.get("variant") if request.args.get("variant") in variants else ""
@@ -333,7 +338,10 @@ def create_app():
         if s:
             like = f"%{s.lower()}%"
             q = q.filter(func.lower(Result.name).like(like) | func.lower(Result.imspin).like(like))
-        q = q.order_by(Result.center, Result.center_rank, Result.air_rank, Result.id)
+        if test == "all":
+            q = q.order_by(Result.center, Result.name, Result.imspin, Result.test_name, Result.id)
+        else:
+            q = q.order_by(Result.center, Result.center_rank, Result.air_rank, Result.id)
         total = q.count()
         page = max(1, request.args.get("page", 1, type=int))
         rows = q.offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).all() if paged else q.all()
