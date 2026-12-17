@@ -58,12 +58,6 @@ def _int(v):
     return int(round(n)) if n is not None else None
 
 
-def _rank(values):
-    """Competition ranking (1,2,2,4) of a list of scores, highest first. None stays None."""
-    order = sorted((v for v in values if v is not None), reverse=True)
-    return [None if v is None else order.index(v) + 1 for v in values]
-
-
 def parse(rows, exam):
     hdr = next((i for i, r in enumerate(rows[:15]) if any(_norm(c) in ("imspin", "ims pin") for c in r)), None)
     if hdr is None:
@@ -157,28 +151,6 @@ def parse(rows, exam):
     NOTES.append(f"[{exam}] Sections shown: " + (", ".join(sections[k]["label"] for k in keep) or "none found") + "."
                  + (f" Empty and hidden: {', '.join(dropped)}." if dropped else ""))
 
-    # AIR / centre rank are only calculated here when the sheet has none at all for that test (or centre).
-    by_test = {}
-    for rec in recs:
-        by_test.setdefault(rec["test_name"], []).append(rec)
-    filled_air = filled_centre = 0
-    for t_recs in by_test.values():
-        if not any(x["air_rank"] is not None for x in t_recs):
-            for x, rk in zip(t_recs, _rank([x["overall"] for x in t_recs])):
-                x["air_rank"] = rk
-            filled_air += 1
-        by_centre = {}
-        for x in t_recs:
-            by_centre.setdefault(x["center"], []).append(x)
-        for centre, cr in by_centre.items():
-            if centre and not any(x["center_rank"] is not None for x in cr):
-                for x, rk in zip(cr, _rank([x["overall"] for x in cr])):
-                    x["center_rank"] = rk
-                filled_centre += 1
-    if filled_air:
-        NOTES.append(f"[{exam}] AIR rank was empty for {filled_air} test(s): it was calculated from the overall marks.")
-    if filled_centre:
-        NOTES.append(f"[{exam}] Centre rank was empty for {filled_centre} test/centre group(s): it was calculated from the overall marks.")
     if c["center"] == c["branch"] and recs and len({x["center"] for x in recs}) > max(60, len(recs) // 5):
         NOTES.append(f"[{exam}] The Branch column (used as centre) has {len({x['center'] for x in recs})} different values for {len(recs)} rows. "
                      "It may hold student names: check that the header row lines up with the data, or add a 'Service Center Name' column.")
