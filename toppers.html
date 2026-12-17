@@ -6,6 +6,7 @@
 <form method="get" style="float:right"><input type="hidden" name="exam" value="{{ exam }}"><select name="test" onchange="this.form.submit()" aria-label="SimTest">{% for x in tp.tests %}<option {{ 'selected' if x == tp.test }}>{{ x }}</option>{% endfor %}</select></form>
 <h3 style="margin:0 0 2px">Toppers · {{ exam }} · {{ tp.test }}</h3>
 <div class="mute">{{ tp.appeared }} students appeared</div>
+{% if not t %}<p class="mute">The sheet has no AIR rank for this test.</p>{% endif %}
 {% if t|length >= 1 %}<div class="podium">
 {% if t|length >= 2 %}<div class="pod p2"><div class="av">{{ t[1].name|initials }}</div><div class="nm">{{ t[1].name }}</div><div class="mute">{{ t[1].center }} · {{ t[1].overall|n }}</div><div class="blk">{{ t[1].air_rank|n }}</div></div>{% endif %}
 <div class="pod p1"><div class="crown"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 18h18M4 8l4 4 4-7 4 7 4-4-2 10H6z"/></svg></div><div class="av">{{ t[0].name|initials }}</div><div class="nm">{{ t[0].name }}</div><div class="mute">{{ t[0].center }} · {{ t[0].overall|n }}</div><div class="blk">{{ t[0].air_rank|n }}</div></div>
