@@ -234,7 +234,7 @@ def create_app():
         n = sum(len(g["cols"]) for g in groups)
         widths = ["22%", "5%"] + [f"{73 / n:.2f}%"] * n
         flat = ["SimTest", "AIR"] + [c["flat"] for g in groups for c in g["cols"]]
-        return dict(sel=sel, all_tests=all_tests, lines=lines, avg=avg, cards=cards, groups=groups,
+        return dict(sel=sel, all_tests=all_tests, my_tests=done, lines=lines, avg=avg, cards=cards, groups=groups,
                     widths=widths, ncols=2 + n, flat_head=flat)
 
     def result_page(rows, staff):
