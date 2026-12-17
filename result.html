@@ -52,7 +52,7 @@
 <tbody>
 {% for x in lines %}{% if x.done %}<tr>
 <th scope="row" class="l" data-v="{{ x.test }}">{{ x.test }}</th>
-<td class="b r" data-v="{{ x.air if x.air is not none }}"><b>{{ x.air|n }}</b></td>
+<td class="b r" data-v="{{ x.air if x.air is not none }}"><b>{{ x.air if x.air is not none }}</b></td>
 {{ cells(x) }}</tr>
 {% else %}<tr>
 <th scope="row" class="l" data-v="{{ x.test }}"><div>{{ x.test }}</div><div class="mute" style="font-weight:400;font-size:11px">Not attempted</div></th>
