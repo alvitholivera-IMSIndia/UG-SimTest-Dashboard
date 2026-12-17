@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 from functools import wraps
 
 from flask import (Flask, Response, abort, flash, redirect, render_template,
-                   request, send_file, session, url_for)
+                   jsonify, request, send_file, session, url_for)
 from sqlalchemy import desc, false, func, inspect, text
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -22,7 +22,8 @@ except Exception:
     LOGO_B64 = ""
 from models import LoginAttempt, Meta, Result, User, db
 
-PAGE_SIZE = 100
+FIRST_ROWS = 100         # rows shown when the student list opens
+MORE_ROWS = 50           # rows added by each click on "View more"
 FAIL_LIMIT, FAIL_WINDOW = 10, timedelta(minutes=15)
 def test_key(name):
     """Orders tests by year (if any), then by their last number: SimIPMAT Indore 2 comes before SimIPMAT Indore 10."""
@@ -310,7 +311,7 @@ def create_app():
             flash("Wrong email or password", "err")
         return render_template("staff_login.html")
 
-    def centre_ctx(u, paged=True):
+    def centre_ctx(u, paged=True, offset=0, limit=FIRST_ROWS):
         base = in_exam(scoped(u))
         heads = exam_layout(cur_exam())[0]
         tests = sorted({t for (t,) in base.with_entities(Result.test_name).distinct() if t},
@@ -343,16 +344,25 @@ def create_app():
         else:
             q = q.order_by(Result.center, Result.center_rank, Result.air_rank, Result.id)
         total = q.count()
-        page = max(1, request.args.get("page", 1, type=int))
-        rows = q.offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).all() if paged else q.all()
+        rows = q.offset(offset).limit(limit).all() if paged else q.all()
         return dict(heads=heads, tests=tests, test=test, variants=variants, variant=variant, centers=centers,
-                    center=center, s=s, tq=tq, rows=rows, total=total, page=page,
-                    pages=max(1, -(-total // PAGE_SIZE)), show_center=len(centers) > 1)
+                    center=center, s=s, tq=tq, rows=rows, total=total, shown=len(rows),
+                    next_offset=offset + len(rows), remaining=max(0, total - offset - len(rows)) if paged else 0,
+                    more=MORE_ROWS, show_center=len(centers) > 1)
 
     @app.route("/centre")
     @staff_required()
     def centre(u):
         return render_template("centre.html", u=u, updated=setting("last_updated", None), show_tabs=True, **centre_ctx(u))
+
+    @app.route("/centre/more")
+    @staff_required()
+    def centre_more(u):
+        """The next MORE_ROWS rows of the student list, as table rows (used by the 'View more' button)."""
+        off = max(0, request.args.get("offset", 0, type=int))
+        ctx = centre_ctx(u, offset=off, limit=MORE_ROWS)
+        return jsonify(html=render_template("_centre_rows.html", **ctx), next=ctx["next_offset"],
+                       remaining=ctx["remaining"], more=min(MORE_ROWS, ctx["remaining"]))
 
     def _safe(x):
         x = "" if x is None else str(x)
