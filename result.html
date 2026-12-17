@@ -8,10 +8,11 @@
 .top .val{font-size:28px;font-weight:700;line-height:1.3}.top .unit{font-size:14px;font-weight:400;color:var(--mute)}
 .top select{width:100%}
 @media(max-width:900px){.top{grid-template-columns:1fr 1fr}}
-.st{border-collapse:separate;border-spacing:0;table-layout:fixed;width:100%;min-width:900px}
+.st{border-collapse:separate;border-spacing:0;table-layout:fixed;width:100%;min-width:1000px}
 .st th,.st td{box-sizing:border-box;padding:12px 10px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:middle}
 .st thead th{background:var(--soft);color:var(--mute);font-weight:600;font-size:12px;white-space:normal}
 .st thead tr:first-child th{color:var(--ink);font-size:13px}
+.st tbody th,.st tfoot th{white-space:normal;overflow-wrap:anywhere;line-height:1.35}
 .st .b{border-left:1px solid var(--line)}.st .r{text-align:right}.st .c{text-align:center}.st .l{text-align:left}.st .m{color:var(--mute)}
 .st tbody tr:last-child>*{border-bottom:0}
 .st tfoot th,.st tfoot td{background:var(--soft);border-top:1px solid var(--line);border-bottom:0}
