@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block title %}Students{% endblock %}
 {% block body %}
+<style>table.list.ctr th,table.list.ctr td,table.list.ctr .r{text-align:center}</style>
 <form class="card" method="get"><input type="hidden" name="exam" value="{{ exam }}"><div class="row">
 <div><label>SimTest</label><select name="test" onchange="this.form.submit()">{% if tests %}<option value="all" {{ 'selected' if test == 'all' }}>All SimTests</option>{% endif %}{% for t in tests %}<option {{ 'selected' if t == test }}>{{ t }}</option>{% endfor %}</select></div>
 {% if variants|length > 1 or variant %}<div><label>Variant</label><select name="variant" onchange="this.form.submit()"><option value="">All variants</option>{% for v in variants %}<option {{ 'selected' if v == variant }}>{{ v }}</option>{% endfor %}</select></div>{% endif %}
@@ -12,7 +13,7 @@
 </div>
 <div class="mute" style="margin-top:8px">{{ total }} {{ 'result' if test == 'all' else 'student' }}{{ '' if total == 1 else 's' }}{% if updated %} · Data updated {{ updated }}{% endif %}</div></form>
 {% if rows %}
-<div class="tablewrap"><table class="list" id="rt">
+<div class="tablewrap"><table class="list ctr" id="rt">
 <tr><th>Service Center</th>{% if test == 'all' %}<th>SimTest</th>{% endif %}<th class="r">Centre rank</th><th class="r">AIR</th><th>Name</th><th>IMS PIN</th><th class="r">Overall Score</th>{% for h in heads %}<th class="r">{{ h.label }} Score</th>{% endfor %}</tr>
 {% for r in rows %}<tr><td>{{ r.center }}</td>{% if test == 'all' %}<td>{{ r.test_name }}</td>{% endif %}<td class="r">{{ r.center_rank if r.center_rank is not none }}</td><td class="r">{{ r.air_rank if r.air_rank is not none }}</td>
 <td><a href="{{ url_for('centre_student', pin=r.imspin, test=r.test_name, exam=exam) }}">{{ r.name }}</a></td><td>{{ r.imspin }}</td>
