@@ -257,7 +257,9 @@ def create_app():
         tests = sorted({t for (t,) in db.session.query(Result.test_name).filter(Result.exam == exam).distinct() if t}, key=test_key)
         if not tests:
             return None
-        test = request.args.get("test") if request.args.get("test") in tests else tests[-1]
+        ranked = {t for (t,) in db.session.query(Result.test_name).filter(Result.exam == exam, Result.air_rank.isnot(None)).distinct()}
+        newest_ranked = next((t for t in reversed(tests) if t in ranked), tests[-1])     # default: newest test that has AIR ranks
+        test = request.args.get("test") if request.args.get("test") in tests else newest_ranked
         here = [Result.exam == exam, Result.test_name == test]
         top10 = (Result.query.filter(*here, Result.air_rank.isnot(None)).order_by(Result.air_rank, Result.id).limit(10).all())
         q = Result.query.filter(*here, Result.center_rank.isnot(None), Result.center_rank <= 5, Result.center != "")
@@ -313,7 +315,10 @@ def create_app():
         heads = exam_layout(cur_exam())[0]
         tests = sorted({t for (t,) in base.with_entities(Result.test_name).distinct() if t},
                        key=test_key, reverse=True)
-        test = request.args.get("test") if request.args.get("test") in tests else (tests[0] if tests else "")   # default: newest
+        tq = request.args.get("tq", "").strip()                                                         # search in the test names
+        if tq:
+            tests = [t for t in tests if tq.lower() in t.lower()]
+        test = request.args.get("test") if request.args.get("test") in tests else (tests[0] if tests else "")   # default: newest match
         tests = list(reversed(tests))                                                                  # dropdown: oldest first
         q = base.filter(Result.test_name == test)
         variants = sorted({v for (v,) in q.with_entities(Result.variant).distinct() if v})
@@ -333,7 +338,7 @@ def create_app():
         page = max(1, request.args.get("page", 1, type=int))
         rows = q.offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).all() if paged else q.all()
         return dict(heads=heads, tests=tests, test=test, variants=variants, variant=variant, centers=centers,
-                    center=center, s=s, rows=rows, total=total, page=page,
+                    center=center, s=s, tq=tq, rows=rows, total=total, page=page,
                     pages=max(1, -(-total // PAGE_SIZE)), show_center=len(centers) > 1)
 
     @app.route("/centre")
