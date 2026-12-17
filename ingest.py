@@ -141,15 +141,16 @@ def parse(rows, exam):
         out[(pin, tid)] = rec
     recs = list(out.values())
 
-    used = {k for k in sections for rec in recs if any(v is not None for v in rec["secs"][k].values())}
-    keep = [k for k in sections if k in used]
-    dropped = [sections[k]["label"] for k in sections if k not in used]
-    layout = {"sections": [{"key": k, "label": sections[k]["label"], "att": any(rec["secs"][k]["att"] is not None for rec in recs)} for k in keep],
-              "overall_att": any(x["overall_att"] is not None for x in recs), "total": any(x["total_score"] is not None for x in recs)}
+    # every subject that has a column in the sheet is shown, even while its marks are still empty (e.g. LA on IPM BBA)
+    keep = list(sections)
+    layout = {"sections": [{"key": k, "label": sections[k]["label"], "att": sections[k]["att"] is not None} for k in keep],
+              "overall_att": c["overall_att"] is not None, "total": c["total_score"] is not None}
     for rec in recs:
         rec["secs"] = json.dumps({k: rec["secs"][k] for k in keep})
+    empty = [sections[k]["label"] for k in keep if all(all(v is None for v in rec_secs.values()) for rec_secs in
+                                                      (json.loads(rec["secs"]).get(k, {}) for rec in recs))]
     NOTES.append(f"[{exam}] Sections shown: " + (", ".join(sections[k]["label"] for k in keep) or "none found") + "."
-                 + (f" Empty and hidden: {', '.join(dropped)}." if dropped else ""))
+                 + (f" No marks yet for: {', '.join(empty)} (the columns stay visible)." if empty else ""))
 
     if c["center"] == c["branch"] and recs and len({x["center"] for x in recs}) > max(60, len(recs) // 5):
         NOTES.append(f"[{exam}] The Branch column (used as centre) has {len({x['center'] for x in recs})} different values for {len(recs)} rows. "
