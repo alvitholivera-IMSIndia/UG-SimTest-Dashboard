@@ -33,7 +33,7 @@
 <select id="sim" name="test" onchange="this.form.submit()">
 <option value="all" {{ 'selected' if sel == 'all' }}>All SimTests</option>
 <option value="last5" {{ 'selected' if sel == 'last5' }}>Last 5 SimTests</option>
-{% for t in all_tests %}<option value="{{ t }}" {{ 'selected' if sel == t }}>{{ t }}</option>{% endfor %}
+{% for t in my_tests %}<option value="{{ t }}" {{ 'selected' if sel == t }}>{{ t }}</option>{% endfor %}
 </select></form>
 <div class="card"><div class="mute">SimTests conducted</div><div class="val">{{ cards.conducted }}</div><div class="mute">till date</div></div>
 <div class="card"><div class="mute">SimTests attempted</div><div class="val">{{ cards.attempted }}</div><div class="mute">of {{ cards.conducted }} conducted</div></div>
