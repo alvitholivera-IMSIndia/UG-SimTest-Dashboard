@@ -1,0 +1,3 @@
+{% for r in rows %}<tr><td>{{ r.center }}</td>{% if test == 'all' %}<td>{{ r.test_name }}</td>{% endif %}<td class="r">{{ r.center_rank if r.center_rank is not none }}</td><td class="r">{{ r.air_rank if r.air_rank is not none }}</td>
+<td><a href="{{ url_for('centre_student', pin=r.imspin, test=r.test_name, exam=exam) }}">{{ r.name }}</a></td><td>{{ r.imspin }}</td>
+<td class="r"><b>{{ r.overall|n }}</b></td>{% for h in heads %}<td class="r">{{ r.sec(h.key)|n }}</td>{% endfor %}</tr>{% endfor %}
