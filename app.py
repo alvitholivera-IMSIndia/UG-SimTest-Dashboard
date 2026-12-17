@@ -232,7 +232,7 @@ def create_app():
             groups.append(dict(name=h["label"], cols=([dict(kind="att", key=h["key"], label="Questions Attempted", flat=h["label"] + " Questions Attempted")] if h["att"] else [])
                                + [dict(kind="score", key=h["key"], label="Score", flat=h["label"] + " Score")]))
         n = sum(len(g["cols"]) for g in groups)
-        widths = ["15%", "6%"] + [f"{79 / n:.2f}%"] * n
+        widths = ["22%", "5%"] + [f"{73 / n:.2f}%"] * n
         flat = ["SimTest", "AIR"] + [c["flat"] for g in groups for c in g["cols"]]
         return dict(sel=sel, all_tests=all_tests, lines=lines, avg=avg, cards=cards, groups=groups,
                     widths=widths, ncols=2 + n, flat_head=flat)
