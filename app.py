@@ -32,6 +32,11 @@ def test_key(name):
     return (int(y.group(1)) if y else 0, int(nums[-1]) if nums else -1, name or "")
 
 
+def nat_key(name):
+    """Alphabetical order where numbers count as numbers: 'SimIPM BBA 2' comes before 'SimIPM BBA 10'."""
+    return [(0, int(p)) if p.isdigit() else (1, p.lower()) for p in re.split(r"(\d+)", name or "")]
+
+
 def mean(xs):
     xs = [x for x in xs if x is not None]
     return sum(xs) / len(xs) if xs else None
@@ -197,12 +202,13 @@ def create_app():
         exam = cur_exam()
         heads, o_att, has_total = exam_layout(exam)
         mine = {r.test_name: r for r in rows}
-        all_tests = sorted({t for (t,) in db.session.query(Result.test_name).filter(Result.exam == exam).distinct() if t},
-                           key=test_key)                                    # oldest first
+        names_all = {t for (t,) in db.session.query(Result.test_name).filter(Result.exam == exam).distinct() if t}
+        all_tests = sorted(names_all, key=nat_key)                          # alphabetical, 1 2 3 ... in number order
         done = [t for t in all_tests if t in mine]                          # the ones this student took
+        recent = [t for t in sorted(names_all, key=test_key) if t in mine][-5:]   # the five most recent of them
         sel = request.args.get("test", "all")
         if sel == "last5":
-            names = done[-5:]
+            names = [t for t in done if t in recent]
         elif sel in all_tests:
             names = [sel]
         else:
@@ -224,7 +230,7 @@ def create_app():
                                             score=mean(x["secs"][h["key"]]["score"] for x in shown)) for h in heads})
         maxima = {r.total_score for r in rows if r.total_score}
         cards = dict(conducted=len(all_tests), attempted=len(done),
-                     avg=mean(mine[t].overall for t in done), last5=mean(mine[t].overall for t in done[-5:]),
+                     avg=mean(mine[t].overall for t in done), last5=mean(mine[t].overall for t in recent),
                      total=next(iter(maxima)) if len(maxima) == 1 else None)
         groups = [dict(name="Overall", cols=([dict(kind="oatt", label="Questions Attempted", flat="Overall Questions Attempted")] if o_att else [])
                        + ([dict(kind="total", label="Total Score", flat="Total Score")] if has_total else [])
@@ -272,7 +278,7 @@ def create_app():
         for r in rows:
             if len(centres.setdefault(r.center, [])) < 5:
                 centres[r.center].append(r)
-        return dict(test=test, tests=list(reversed(tests)), top10=top10, centres=centres,
+        return dict(test=test, tests=sorted(tests, key=nat_key), top10=top10, centres=centres,
                     appeared=Result.query.filter(*here).count())
 
     # ---------- entry point ----------
@@ -325,7 +331,7 @@ def create_app():
         else:
             test = want if want in tests else (tests[0] if tests else "")                        # default: newest match
         shown_tests = tests                                                                      # tests the search leaves
-        tests = list(reversed(tests))                                                          # dropdown: oldest first
+        tests = sorted(tests, key=nat_key)                                                     # dropdown: alphabetical
         q = base.filter(Result.test_name.in_(shown_tests)) if test == "all" else base.filter(Result.test_name == test)
         variants = sorted({v for (v,) in q.with_entities(Result.variant).distinct() if v})
         centers = sorted({c for (c,) in q.with_entities(Result.center).distinct() if c})
